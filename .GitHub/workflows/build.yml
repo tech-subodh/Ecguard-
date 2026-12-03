@@ -58,7 +58,8 @@ jobs:
       - name: Verify plaintext SHA-256 is absent from binaries
         run: |
           for ABI in arm64-v8a armeabi-v7a; do
-            if strings "jniLibs/$ABI/libecguard.so" | grep -qi "76ddeb3fc43435a7"; then
+                        if strings "jniLibs/$ABI/libecguard.so" | grep -qi "5a37443a3d120e88"; then
+                        
               echo "ERROR: Plaintext hash prefix detected in $ABI binary!"
               exit 1
             fi
