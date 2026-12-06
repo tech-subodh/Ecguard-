@@ -1,7 +1,7 @@
 // ============================================================================
 // ecguard.cpp — Self-Contained Android NDK Anti-Tamper Native Library
 // Target JNI  : com.emotionalcreator.mod.guard.UrlGuard.verifyDex()
-// Target Entry: classes3.dex (streaming ZIP + zlib + FIPS 180-4 SHA-256)
+// Target Entry: classes8.dex (streaming ZIP + zlib + FIPS 180-4 SHA-256)
 // Dependencies: Standard Android NDK headers + libz (-lz) only
 // ============================================================================
 
@@ -46,7 +46,7 @@ static void secureZero(void* ptr, size_t len) {
 
 static const uint8_t kEncProcMaps[] = { 0x44, 0x0e, 0xe3, 0xcb, 0xd4, 0xe5, 0xae, 0x95, 0x6f, 0x70, 0x06, 0x51, 0x2e, 0x12, 0x06 };
 static const uint8_t kEncProcCmdline[] = { 0x68, 0x2e, 0x07, 0xe3, 0xc0, 0x95, 0xa2, 0x8d, 0x93, 0x70, 0x02, 0x27, 0x36, 0x16, 0xe5, 0xc9, 0xd9, 0xab };
-static const uint8_t kEncTargetDex[] = { 0xf0, 0xde, 0xb0, 0x83, 0x7c, 0x4b, 0x3e, 0x58, 0xb8, 0x84, 0xad, 0x8d, 0x7f };
+static const uint8_t kEncTargetDex[] = { 0xf0, 0xde, 0xb0, 0x83, 0x7c, 0x4b, 0x3e, 0x54, 0xa5, 0xce, 0xac, 0x90 };
 static const uint8_t kEncBaseApk[] = { 0x1a, 0x22, 0x2a, 0x25, 0x04, 0x42, 0x16, 0xf2, 0xe6 };
 static const uint8_t kEncApkExt[] = { 0x5f, 0x1f, 0xfb, 0xf3 };
 static const uint8_t kEncDeleted[] = { 0x71, 0x0e, 0x1e, 0xe0, 0xf8, 0xda, 0xda, 0xb4, 0xc8 };
@@ -70,13 +70,11 @@ static std::string decodeString(const uint8_t* enc, size_t len, uint8_t key, uin
 }
 
 static const uint8_t kObfExpectedHash[32] = {
-    0x93, 0xc4, 0xf8, 0xe3, 0x4b, 0x80, 0x21, 0xfe,
-    0x45, 0x1e, 0x7b, 0x0f, 0x88, 0xf9, 0x61, 0xd5,
-    0x1a, 0x7a, 0xc9, 0xea, 0x20, 0x03, 0x07, 0x98,
-    0x2e, 0xd8, 0x8b, 0x1e, 0xc3, 0xbe, 0x0c, 0x5c
+    0x93, 0x44, 0xf8, 0xe3, 0x4b, 0x30, 0x91, 0xfe,
+    0x45, 0xfe, 0x7b, 0x0f, 0x88, 0x40, 0xc6, 0xe1,
+    0x9b, 0xd3, 0x7a, 0x74, 0xc9, 0xfd, 0xf2, 0x17,
+    0x1c, 0x38, 0xf8, 0x97, 0x4b, 0xe2, 0x0c, 0x9e
 };
-
-
 
 static const uint8_t kHashKey[32] = {
     0x9c, 0x3b, 0xe7, 0x51, 0x2a, 0xd4, 0x6f, 0x83,
@@ -541,227 +539,4 @@ static bool findZipEntryInCentralDirectory(
         const uint16_t nameLen = readU16LE(cd.data() + pos + 28);
         const uint16_t extraLen = readU16LE(cd.data() + pos + 30);
         const uint16_t commentLen = readU16LE(cd.data() + pos + 32);
-        uint64_t localOffset = readU32LE(cd.data() + pos + 42);
-
-        const size_t recordLen = 46u + nameLen + extraLen + commentLen;
-        if (recordLen > cd.size() - pos) {
-            return false;
-        }
-
-        if (nameLen == targetName.size() &&
-            std::memcmp(cd.data() + pos + 46, targetName.data(), nameLen) == 0) {
-            // Resolve ZIP64 extra field (0x0001) if any 32-bit field saturated
-            if (uncompSize == 0xFFFFFFFFu || compSize == 0xFFFFFFFFu || localOffset == 0xFFFFFFFFu) {
-                const uint8_t* extra = cd.data() + pos + 46 + nameLen;
-                size_t epos = 0;
-                while (epos + 4 <= extraLen) {
-                    const uint16_t headerId = readU16LE(extra + epos);
-                    const uint16_t dataSize = readU16LE(extra + epos + 2);
-                    epos += 4;
-                    if (epos + dataSize > extraLen) break;
-                    if (headerId == 0x0001u) {
-                        size_t zpos = 0;
-                        if (uncompSize == 0xFFFFFFFFu && zpos + 8 <= dataSize) {
-                            uncompSize = readU64LE(extra + epos + zpos);
-                            zpos += 8;
-                        }
-                        if (compSize == 0xFFFFFFFFu && zpos + 8 <= dataSize) {
-                            compSize = readU64LE(extra + epos + zpos);
-                            zpos += 8;
-                        }
-                        if (localOffset == 0xFFFFFFFFu && zpos + 8 <= dataSize) {
-                            localOffset = readU64LE(extra + epos + zpos);
-                        }
-                        break;
-                    }
-                    epos += dataSize;
-                }
-            }
-
-            ++matchCount;
-            if (matchCount > 1) {
-                return false; // Duplicate entry tampering detected
-            }
-
-            outMeta.compressionMethod = method;
-            outMeta.compressedSize = compSize;
-            outMeta.uncompressedSize = uncompSize;
-            outMeta.localHeaderOffset = localOffset;
-        }
-
-        pos += recordLen;
-        ++parsedEntries;
-    }
-
-    return matchCount == 1;
-}
-
-static bool computeTargetDexSha256(const std::string& apkPath, uint8_t outDigest[32]) {
-    const int fd = open(apkPath.c_str(), O_RDONLY);
-    if (fd < 0) {
-        return false;
-    }
-
-    const off64_t rawSize = lseek64(fd, 0, SEEK_END);
-    if (rawSize <= 0) {
-        close(fd);
-        return false;
-    }
-    const uint64_t fileSize = static_cast<uint64_t>(rawSize);
-
-    const std::string targetName = decodeString(kEncTargetDex, sizeof(kEncTargetDex), 0x93, 0x1f);
-    ZipEntryMeta entry{};
-    if (!findZipEntryInCentralDirectory(fd, fileSize, targetName, entry)) {
-        close(fd);
-        return false;
-    }
-
-    // Read Local File Header (LFH) to account for zipalign extra padding
-    if (entry.localHeaderOffset > fileSize || fileSize - entry.localHeaderOffset < 30) {
-        close(fd);
-        return false;
-    }
-
-    uint8_t lfh[30];
-    if (!readAtOffset(fd, entry.localHeaderOffset, lfh, sizeof(lfh)) ||
-        readU32LE(lfh) != 0x04034b50u) {
-        close(fd);
-        return false;
-    }
-
-    const uint16_t lfhNameLen = readU16LE(lfh + 26);
-    const uint16_t lfhExtraLen = readU16LE(lfh + 28);
-    const uint64_t dataOffset = entry.localHeaderOffset + 30ULL + lfhNameLen + lfhExtraLen;
-
-    if (dataOffset > fileSize || entry.compressedSize > fileSize - dataOffset) {
-        close(fd);
-        return false;
-    }
-
-    constexpr size_t kChunkSize = 32768;
-    std::vector<uint8_t> inBuf(kChunkSize);
-    Sha256 sha;
-
-    if (entry.compressionMethod == 0) {
-        // STORED (uncompressed)
-        if (entry.compressedSize != entry.uncompressedSize) {
-            close(fd);
-            return false;
-        }
-        uint64_t remaining = entry.uncompressedSize;
-        uint64_t cursor = dataOffset;
-        while (remaining > 0) {
-            const size_t chunk = remaining < kChunkSize ? static_cast<size_t>(remaining) : kChunkSize;
-            if (!readAtOffset(fd, cursor, inBuf.data(), chunk)) {
-                close(fd);
-                return false;
-            }
-            sha.update(inBuf.data(), chunk);
-            cursor += chunk;
-            remaining -= chunk;
-        }
-    } else if (entry.compressionMethod == 8) {
-        // DEFLATED (raw deflate stream via standard NDK zlib)
-        std::vector<uint8_t> outBuf(kChunkSize);
-        z_stream zs{};
-        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
-            close(fd);
-            return false;
-        }
-
-        uint64_t remaining = entry.compressedSize;
-        uint64_t cursor = dataOffset;
-        uint64_t totalOut = 0;
-        bool streamEnded = false;
-
-        while (remaining > 0 && !streamEnded) {
-            const size_t chunk = remaining < kChunkSize ? static_cast<size_t>(remaining) : kChunkSize;
-            if (!readAtOffset(fd, cursor, inBuf.data(), chunk)) {
-                inflateEnd(&zs);
-                close(fd);
-                return false;
-            }
-            cursor += chunk;
-            remaining -= chunk;
-
-            zs.next_in = inBuf.data();
-            zs.avail_in = static_cast<uInt>(chunk);
-
-            do {
-                zs.next_out = outBuf.data();
-                zs.avail_out = static_cast<uInt>(kChunkSize);
-
-                const int ret = inflate(&zs, Z_NO_FLUSH);
-                if (ret != Z_OK && ret != Z_STREAM_END && ret != Z_BUF_ERROR) {
-                    inflateEnd(&zs);
-                    close(fd);
-                    return false;
-                }
-
-                const size_t produced = kChunkSize - static_cast<size_t>(zs.avail_out);
-                if (produced > 0) {
-                    if (produced > entry.uncompressedSize - totalOut) {
-                        inflateEnd(&zs);
-                        close(fd);
-                        return false;
-                    }
-                    sha.update(outBuf.data(), produced);
-                    totalOut += produced;
-                }
-
-                if (ret == Z_STREAM_END) {
-                    streamEnded = true;
-                    break;
-                }
-                if (ret == Z_BUF_ERROR) {
-                    break;
-                }
-            } while (zs.avail_out == 0 || zs.avail_in > 0);
-        }
-
-        inflateEnd(&zs);
-        if (!streamEnded || totalOut != entry.uncompressedSize) {
-            close(fd);
-            return false;
-        }
-    } else {
-        // Unsupported ZIP compression method
-        close(fd);
-        return false;
-    }
-
-    close(fd);
-    sha.finalize(outDigest);
-    return true;
-}
-
-} // namespace ecguard
-
-// ----------------------------------------------------------------------------
-// 7. Exported JNI Entry Point
-//    Java signature: private static native void verifyDex();
-// ----------------------------------------------------------------------------
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_emotionalcreator_mod_guard_UrlGuard_verifyDex(JNIEnv* env, jclass clazz) {
-    (void)env;
-    (void)clazz;
-
-    const std::string apkPath = ecguard::findApkPath();
-    if (apkPath.empty()) {
-        ecguard::terminateProcess();
-    }
-
-    uint8_t calculatedDigest[32];
-    if (!ecguard::computeTargetDexSha256(apkPath, calculatedDigest)) {
-        ecguard::secureZero(calculatedDigest, sizeof(calculatedDigest));
-        ecguard::terminateProcess();
-    }
-
-    const bool matched = ecguard::verifyDigestConstantTime(calculatedDigest);
-    ecguard::secureZero(calculatedDigest, sizeof(calculatedDigest));
-
-    if (!matched) {
-        ecguard::terminateProcess();
-    }
-}
+        uint64_t localOffs
