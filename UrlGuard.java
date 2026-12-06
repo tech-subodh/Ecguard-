@@ -9,7 +9,7 @@ public final class UrlGuard {
     }
 
     /**
-     * Verifies the integrity of classes3.dex inside the running APK.
+     * Verifies the integrity of classes10.dex inside the running APK.
      * Immediately terminates the process with SIGKILL on any mismatch or error.
      */
     private static native void verifyDex();
